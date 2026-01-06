@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>浙江省公园小红书数据分析平台</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root { --xhs-red: #ff2442; --xhs-bg: #f8f8f8; }
+        body { background-color: var(--xhs-bg); font-family: -apple-system, system-ui, sans-serif; color: #333; }
+        
+        /* 布局组件 */
+        .page-container { max-width: 1400px; mx-auto; padding: 20px; min-height: 100vh; margin: 0 auto; }
+        .hidden { display: none !important; }
+        .fade-in { animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* 卡片与交互 */
+        .card { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 2px 12px rgba(0,0,0,0.04); transition: all 0.2s; border: 1px solid #f0f0f0; }
+        .card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(255, 36, 66, 0.08); }
+        
+        .nav-item { cursor: pointer; padding: 8px 16px; border-radius: 8px; font-weight: 600; color: #666; transition: 0.2s; }
+        .nav-item:hover { background: #fff0f2; color: var(--xhs-red); }
+        .nav-item.active { background: var(--xhs-red); color: white; }
+
+        .city-card { cursor: pointer; border-left: 4px solid transparent; }
+        .city-card:hover { border-left-color: var(--xhs-red); }
+
+        /* 表格样式 */
+        .table-wrap { overflow-x: auto; max-height: 800px; overflow-y: auto; scrollbar-width: thin; }
+        table { width: 100%; border-collapse: collapse; min-width: 800px; }
+        th { position: sticky; top: 0; background: white; z-index: 10; padding: 12px; text-align: left; border-bottom: 2px solid #eee; color: #666; font-size: 14px; }
+        td { padding: 12px; border-bottom: 1px solid #f5f5f5; font-size: 14px; }
+        tr:hover td { background: #fffbfb; }
+        
+        .rank-badge { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; font-size: 12px; font-weight: 800; }
+        .rank-1 { background: #ff2442; color: white; }
+        .rank-2 { background: #ff6b81; color: white; }
+        .rank-3 { background: #ff9ca8; color: white; }
+        .rank-other { background: #eee; color: #999; }
+
+        /* 按钮组 */
+        .tab-group { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+        .tab-btn { padding: 6px 14px; border-radius: 20px; font-size: 13px; cursor: pointer; border: 1px solid #eee; background: white; color: #666; transition: 0.2s; }
+        .tab-btn.active { background: var(--xhs-red); color: white; border-color: var(--xhs-red); font-weight: 600; }
+        .tab-btn:hover:not(.active) { color: var(--xhs-red); border-color: var(--xhs-red); }
+    </style>
+</head>
+<body>
+
+    <!-- 顶部导航 -->
+    <header class="bg-white shadow-sm sticky top-0 z-50">
+        <div class="page-container py-3 !min-h-0 flex justify-between items-center">
+            <div class="flex items-center gap-3 cursor-pointer" onclick="app.router('home')">
+                <div class="w-8 h-8 bg-[#ff2442] rounded text-white flex items-center justify-center font-bold text-lg">浙</div>
+                <h1 class="text-xl font-extrabold text-gray-800">全省小红书公园数据大盘</h1>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="app.router('home')" id="nav-home" class="nav-item active">首页</button>
+                <button onclick="app.router('province')" id="nav-province" class="nav-item">全省概览</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="page-container pt-6">
+        
+        <!-- ================= 首页 ================= -->
+        <div id="view-home" class="fade-in">
+            <div class="text-center py-10">
+                <h2 class="text-4xl font-extrabold text-gray-900 mb-4">浙江省 <span class="text-[#ff2442]">11城</span> 公园小红书全量数据</h2>
+                <p class="text-gray-500">已收录 534 个公园 · 10 大活动类型 · 100% 数据呈现</p>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4" id="city-grid">
+                <!-- 动态生成城市入口 -->
+            </div>
+        </div>
+
+        <!-- ================= 全省概览 ================= -->
+        <div id="view-province" class="hidden fade-in">
+            <div class="mb-6 flex justify-between items-end">
+                <div>
+                    <h2 class="text-2xl font-bold">全省数据总览</h2>
+                    <p class="text-sm text-gray-500">跨城市横向对比，发现浙江真正的“顶流”</p>
+                </div>
+            </div>
+
+            <!-- 核心指标 -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                <div class="card text-center">
+                    <div class="text-gray-400 text-xs mb-1">总公园数</div>
+                    <div class="text-2xl font-bold" id="prov-count">0</div>
+                </div>
+                <div class="card text-center">
+                    <div class="text-gray-400 text-xs mb-1">全省热度王</div>
+                    <div class="text-xl font-bold text-[#ff2442]" id="prov-top1">加载中</div>
+                </div>
+                <div class="card text-center">
+                    <div class="text-gray-400 text-xs mb-1">覆盖城市</div>
+                    <div class="text-2xl font-bold">11</div>
+                </div>
+                <div class="card text-center">
+                    <div class="text-gray-400 text-xs mb-1">活动维度</div>
+                    <div class="text-2xl font-bold">10</div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- 全省热度总榜 -->
+                <div class="card lg:col-span-2">
+                    <h3 class="font-bold text-lg mb-4 flex items-center"><span class="w-1 h-5 bg-[#ff2442] mr-2"></span>全省公园热度 TOP 20</h3>
+                    <div id="chart-prov-heat" style="height: 500px;"></div>
+                </div>
+                <!-- 城市占比 -->
+                <div class="card">
+                    <h3 class="font-bold text-lg mb-4 flex items-center"><span class="w-1 h-5 bg-[#ff2442] mr-2"></span>各市热度贡献</h3>
+                    <div id="chart-prov-pie" style="height: 500px;"></div>
+                </div>
+            </div>
+
+            <!-- 全省活动推荐 -->
+            <div class="card mt-6">
+                <h3 class="font-bold text-lg mb-4 flex items-center"><span class="w-1 h-5 bg-[#ff2442] mr-2"></span>全省活动去哪里？(跨城市推荐)</h3>
+                <div class="tab-group" id="prov-act-tabs"></div>
+                <div id="chart-prov-act" style="height: 400px;"></div>
+                <p class="text-center text-xs text-gray-400 mt-2">* 展示全省范围内该活动类型提及度最高的公园</p>
+            </div>
+        </div>
+
+        <!-- ================= 城市详情 ================= -->
+        <div id="view-city" class="hidden fade-in">
+            <div class="flex flex-wrap justify-between items-center mb-6 gap-4">
+                <div>
+                    <button onclick="app.router('home')" class="text-gray-400 text-sm hover:text-[#ff2442] mb-1">← 返回首页</button>
+                    <h2 class="text-3xl font-bold flex items-center">
+                        <span id="city-name" class="mr-2">城市</span> 
+                        <span class="text-base font-normal bg-red-50 text-[#ff2442] px-2 py-1 rounded">全量数据版</span>
+                    </h2>
+                </div>
+                <!-- 快速切换 -->
+                <select id="city-select" onchange="app.router('city', this.value)" class="border p-2 rounded-lg bg-white shadow-sm outline-none focus:border-red-500">
+                </select>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                <!-- 城市热度图 -->
+                <div class="card">
+                    <h3 class="font-bold text-lg mb-4">热门公园 TOP 20</h3>
+                    <div id="chart-city-heat" style="height: 400px;"></div>
+                </div>
+                <!-- 城市活动图 -->
+                <div class="card">
+                    <h3 class="font-bold text-lg mb-4">活动类型分布</h3>
+                    <div class="tab-group" id="city-act-tabs"></div>
+                    <div id="chart-city-act" style="height: 350px;"></div>
+                </div>
+            </div>
+
+            <!-- 全量数据表格 -->
+            <div class="card">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="font-bold text-lg flex items-center"><span class="w-1 h-5 bg-[#ff2442] mr-2"></span>全量公园数据明细 (<span id="city-total-num">0</span>个)</h3>
+                    <span class="text-xs text-gray-400">支持滚动查看所有数据</span>
+                </div>
+                <div class="table-wrap">
+                    <table id="city-table">
+                        <thead>
+                            <tr>
+                                <th class="w-16 text-center">排名</th>
+                                <th>公园名称</th>
+                                <th>笔记频次</th>
+                                <th>总点赞 🧡</th>
+                                <th>总评论 💬</th>
+                                <th>综合热度 🔥</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+<script>
+    // ==========================================
+    // 1. 核心数据库 (11城完整数据)
+    // ==========================================
+    const DB = {
+        "杭州": {
+            parks: [
+                {name: "西湖", freq: 353, likes: 242280, comments: 15751, heat: 91084943}, {name: "西溪湿地", freq: 97, likes: 34143, comments: 2476, heat: 3552043}, {name: "植物园", freq: 106, likes: 21140, comments: 3385, heat: 2599650}, {name: "太子湾公园", freq: 61, likes: 29998, comments: 3942, heat: 2070340}, {name: "青山湖", freq: 95, likes: 17225, comments: 1871, heat: 1814120}, {name: "千岛湖", freq: 92, likes: 13445, comments: 1440, heat: 1369420}, {name: "杭钢公园", freq: 98, likes: 5354, comments: 1556, heat: 677180}, {name: "湘湖", freq: 52, likes: 9053, comments: 1882, heat: 568620}, {name: "虎跑公园", freq: 55, likes: 7746, comments: 864, heat: 473550}, {name: "良渚古城遗址公园", freq: 32, likes: 7183, comments: 1112, heat: 265440},
+                {name: "九溪", freq: 25, likes: 7837, comments: 676, heat: 212825}, {name: "钱塘江", freq: 34, likes: 4989, comments: 875, heat: 199376}, {name: "临平公园", freq: 37, likes: 3302, comments: 935, heat: 156769}, {name: "世纪公园", freq: 31, likes: 3919, comments: 481, heat: 136400}, {name: "亚运公园", freq: 50, likes: 1954, comments: 756, heat: 135500}, {name: "富春江", freq: 24, likes: 3850, comments: 697, heat: 109128}, {name: "白塔公园", freq: 28, likes: 2101, comments: 205, heat: 64568}, {name: "儿童乐园", freq: 17, likes: 3144, comments: 377, heat: 59857}, {name: "六和塔", freq: 12, likes: 2962, comments: 150, heat: 37344}, {name: "滨江公园", freq: 21, likes: 1413, comments: 171, heat: 33264},
+                {name: "半山国家森林公园", freq: 18, likes: 1452, comments: 301, heat: 31554}, {name: "玉湖公园", freq: 27, likes: 842, comments: 246, heat: 29376}, {name: "小河公园", freq: 33, likes: 714, comments: 146, heat: 28380}, {name: "宝石山", freq: 8, likes: 3018, comments: 120, heat: 25104}, {name: "水上森林公园", freq: 9, likes: 2548, comments: 161, heat: 24381}, {name: "满觉陇", freq: 8, likes: 2623, comments: 174, heat: 22376}, {name: "北山街", freq: 8, likes: 2326, comments: 91, heat: 19336}, {name: "灵隐", freq: 5, likes: 3640, comments: 150, heat: 18950}, {name: "吴山", freq: 7, likes: 2002, comments: 180, heat: 15274}, {name: "云栖竹径", freq: 4, likes: 3615, comments: 163, heat: 15112},
+                {name: "郭庄", freq: 3, likes: 3835, comments: 1126, heat: 14883}, {name: "龙井", freq: 6, likes: 1729, comments: 220, heat: 11694}, {name: "玉皇山", freq: 9, likes: 1185, comments: 81, heat: 11394}, {name: "新安江", freq: 6, likes: 1202, comments: 276, heat: 8868}, {name: "曲院风荷", freq: 6, likes: 1078, comments: 137, heat: 7290}, {name: "孤山公园", freq: 6, likes: 576, comments: 209, heat: 4710}, {name: "平湖秋月", freq: 3, likes: 1526, comments: 20, heat: 4638}, {name: "宋城", freq: 3, likes: 1261, comments: 18, heat: 3837}, {name: "柳浪闻莺", freq: 8, likes: 279, comments: 66, heat: 2760}, {name: "三潭印月", freq: 1, likes: 1224, comments: 3, heat: 1227},
+                {name: "雷峰夕照", freq: 1, likes: 1224, comments: 3, heat: 1227}, {name: "东明山森林公园", freq: 6, likes: 174, comments: 22, heat: 1176}, {name: "大奇山国家森林公园", freq: 5, likes: 85, comments: 142, heat: 1135}, {name: "花港观鱼", freq: 1, likes: 167, comments: 18, heat: 185}, {name: "午潮山森林公园", freq: 1, likes: 133, comments: 48, heat: 181}, {name: "千岛湖大桥", freq: 1, likes: 4, comments: 1, heat: 5}, {name: "良渚文化村", freq: 1, likes: 1, comments: 0, heat: 1}, {name: "断桥残雪", freq: 1, likes: 0, comments: 0, heat: 0}, {name: "苏堤春晓", freq: 1, likes: 0, comments: 0, heat: 0}
+            ],
+            activities: {"亲子溜娃":[{name:"杭钢公园",value:18},{name:"儿童乐园",value:17},{name:"西湖",value:13},{name:"亚运公园",value:11},{name:"西溪湿地",value:10},{name:"玉湖公园",value:9},{name:"植物园",value:7},{name:"千岛湖",value:6},{name:"白塔公园",value:5},{name:"世纪公园",value:5}],"赏花赏景":[{name:"植物园",value:37},{name:"西湖",value:20},{name:"湘湖",value:9},{name:"太子湾公园",value:5},{name:"千岛湖",value:5},{name:"临平公园",value:5},{name:"白塔公园",value:4},{name:"青山湖",value:4},{name:"西溪湿地",value:4},{name:"龙井",value:3}],"拍照打卡":[{name:"西湖",value:21},{name:"杭钢公园",value:14},{name:"千岛湖",value:9},{name:"植物园",value:8},{name:"太子湾公园",value:6},{name:"良渚古城遗址公园",value:5},{name:"亚运公园",value:4},{name:"临平公园",value:4},{name:"白塔公园",value:3},{name:"六和塔",value:3}],"徒步登山":[{name:"西湖",value:20},{name:"九溪",value:14},{name:"玉皇山",value:7},{name:"北山街",value:4},{name:"半山国家森林公园",value:4},{name:"白塔公园",value:3},{name:"植物园",value:3},{name:"西溪湿地",value:3},{name:"太子湾公园",value:3},{name:"湘湖",value:3}],"玩水亲水":[{name:"西湖",value:2},{name:"杭钢公园",value:2},{name:"富春江",value:2},{name:"六和塔",value:1},{name:"亚运公园",value:1},{name:"千岛湖",value:1},{name:"九溪",value:1}],"骑行运动":[{name:"西湖",value:12},{name:"青山湖",value:6},{name:"湘湖",value:6},{name:"钱塘江",value:5},{name:"西溪湿地",value:3},{name:"千岛湖",value:3},{name:"富春江",value:3},{name:"白塔公园",value:1},{name:"植物园",value:1},{name:"太子湾公园",value:1}],"露营野餐":[{name:"西湖",value:13},{name:"湘湖",value:6},{name:"亚运公园",value:3},{name:"富春江",value:3},{name:"钱塘江",value:3},{name:"孤山公园",value:3},{name:"植物园",value:2},{name:"杭钢公园",value:2},{name:"滨江公园",value:2},{name:"吴山",value:2}],"摆摊市集":[{name:"植物园",value:9},{name:"小河公园",value:4},{name:"西湖",value:3},{name:"杭钢公园",value:3},{name:"亚运公园",value:2},{name:"滨江公园",value:1},{name:"玉湖公园",value:1}],"文化体验":[{name:"千岛湖",value:4},{name:"西湖",value:2},{name:"杭钢公园",value:2},{name:"良渚古城遗址公园",value:2},{name:"白塔公园",value:1},{name:"青山湖",value:1},{name:"六和塔",value:1},{name:"植物园",value:1},{name:"西溪湿地",value:1},{name:"太子湾公园",value:1}],"夜景夜游":[{name:"西湖",value:18},{name:"杭钢公园",value:10},{name:"植物园",value:3},{name:"灵隐",value:3},{name:"千岛湖",value:3},{name:"钱塘江",value:3},{name:"西溪湿地",value:2},{name:"玉湖公园",value:2},{name:"九溪",value:2},{name:"平湖秋月",value:2}]}
+        },
+        "宁波": {
+            parks: [
+                {name: "鄞州公园", freq: 430, likes: 19723, comments: 5056, heat: 10654970}, {name: "东钱湖", freq: 107, likes: 22458, comments: 3115, heat: 2736311}, {name: "月湖公园", freq: 118, likes: 7836, comments: 1233, heat: 1070142}, {name: "日湖公园", freq: 61, likes: 12650, comments: 1153, heat: 841983}, {name: "四明山", freq: 58, likes: 8818, comments: 2942, heat: 682080}, {name: "儿童公园", freq: 74, likes: 4483, comments: 1504, heat: 443038}, {name: "中山公园", freq: 42, likes: 5885, comments: 1242, heat: 299334}, {name: "宁波植物园", freq: 41, likes: 5150, comments: 710, heat: 240260}, {name: "体育公园", freq: 32, likes: 2276, comments: 382, heat: 85056}, {name: "杭州湾湿地公园", freq: 32, likes: 1397, comments: 262, heat: 53088},
+                {name: "鼓楼", freq: 13, likes: 3131, comments: 275, heat: 44278}, {name: "中央公园", freq: 16, likes: 1795, comments: 550, heat: 37520}, {name: "松兰山", freq: 9, likes: 3321, comments: 333, heat: 32886}, {name: "慈溪森林公园", freq: 39, likes: 576, comments: 255, heat: 32409}, {name: "天童寺", freq: 18, likes: 1413, comments: 277, heat: 30420}, {name: "象山公园", freq: 28, likes: 746, comments: 222, heat: 27104}, {name: "姚江", freq: 26, likes: 749, comments: 273, heat: 26572}, {name: "三江口", freq: 8, likes: 1996, comments: 192, heat: 17504}, {name: "老外滩", freq: 9, likes: 1872, comments: 48, heat: 17280}, {name: "世纪公园", freq: 9, likes: 885, comments: 279, heat: 10476},
+                {name: "滨江公园", freq: 10, likes: 755, comments: 100, heat: 8550}, {name: "南塘老街", freq: 4, likes: 1955, comments: 41, heat: 7984}, {name: "天一阁", freq: 8, likes: 826, comments: 149, heat: 7800}, {name: "天一广场", freq: 7, likes: 798, comments: 258, heat: 7392}, {name: "文化公园", freq: 9, likes: 685, comments: 92, heat: 6993}, {name: "城隍庙", freq: 3, likes: 1761, comments: 73, heat: 5502}, {name: "九龙湖", freq: 9, likes: 485, comments: 77, heat: 5058}, {name: "甬江", freq: 15, likes: 160, comments: 46, heat: 3090}, {name: "江北公园", freq: 13, likes: 193, comments: 43, heat: 3068}, {name: "生态公园", freq: 4, likes: 473, comments: 112, heat: 2340},
+                {name: "黄贤森林公园", freq: 9, likes: 111, comments: 56, heat: 1503}, {name: "象山森林公园", freq: 11, likes: 90, comments: 30, heat: 1320}, {name: "海曙公园", freq: 9, likes: 93, comments: 44, heat: 1233}, {name: "奉化江", freq: 4, likes: 253, comments: 25, heat: 1112}, {name: "招宝山", freq: 5, likes: 143, comments: 23, heat: 830}, {name: "人民公园", freq: 5, likes: 76, comments: 43, heat: 595}, {name: "北仑公园", freq: 4, likes: 38, comments: 24, heat: 248}, {name: "四明山国家森林公园", freq: 2, likes: 91, comments: 4, heat: 190}, {name: "宁波博物馆", freq: 1, likes: 95, comments: 26, heat: 121}, {name: "江滨公园", freq: 1, likes: 81, comments: 19, heat: 100},
+                {name: "雪窦山", freq: 2, likes: 31, comments: 10, heat: 82}, {name: "丹山赤水", freq: 1, likes: 34, comments: 10, heat: 44}, {name: "奉化公园", freq: 1, likes: 34, comments: 10, heat: 44}, {name: "保国寺", freq: 1, likes: 35, comments: 7, heat: 42}, {name: "宁波海洋世界", freq: 1, likes: 29, comments: 3, heat: 32}, {name: "宁波图书馆", freq: 1, likes: 25, comments: 7, heat: 32}, {name: "袁马湿地公园", freq: 1, likes: 15, comments: 9, heat: 24}, {name: "慈溪公园", freq: 1, likes: 13, comments: 6, heat: 19}, {name: "宁海森林公园", freq: 1, likes: 7, comments: 1, heat: 8}, {name: "东钱湖下水湿地公园", freq: 1, likes: 6, comments: 2, heat: 8},
+                {name: "鄞州湿地公园", freq: 1, likes: 6, comments: 0, heat: 6}, {name: "白鹭湖湿地公园", freq: 1, likes: 2, comments: 2, heat: 4}, {name: "四明湖湿地公园", freq: 1, likes: 2, comments: 2, heat: 4}, {name: "宁波大剧院", freq: 1, likes: 3, comments: 0, heat: 3}, {name: "五龙潭", freq: 1, likes: 1, comments: 0, heat: 1}, {name: "慈溪湿地公园", freq: 1, likes: 1, comments: 0, heat: 1}
+            ],
+            activities: {"亲子溜娃":[{name:"日湖公园",value:7},{name:"东钱湖",value:6},{name:"杭州湾湿地公园",value:6},{name:"宁波植物园",value:4},{name:"月湖公园",value:3},{name:"黄贤森林公园",value:3},{name:"东部新城",value:3},{name:"慈溪森林公园",value:1},{name:"宁波海洋世界",value:1},{name:"宁波博物馆",value:1}],"赏花赏景":[{name:"月湖公园",value:15},{name:"东钱湖",value:9},{name:"日湖公园",value:9},{name:"宁波植物园",value:7},{name:"慈溪森林公园",value:3},{name:"老外滩",value:3},{name:"东部新城",value:2},{name:"文化公园",value:2},{name:"杭州湾湿地公园",value:1},{name:"鼓楼",value:1}],"拍照打卡":[{name:"慈溪森林公园",value:8},{name:"月湖公园",value:6},{name:"东钱湖",value:5},{name:"日湖公园",value:3},{name:"老外滩",value:3},{name:"宁波植物园",value:2},{name:"杭州湾湿地公园",value:2},{name:"文化公园",value:2},{name:"四明湖",value:1},{name:"象山森林公园",value:1}],"徒步登山":[{name:"东钱湖",value:9},{name:"象山森林公园",value:1},{name:"黄贤森林公园",value:1},{name:"九龙湖",value:1},{name:"松兰山",value:1}],"玩水亲水":[{name:"宁波植物园",value:2},{name:"杭州湾湿地公园",value:1},{name:"东部新城",value:1},{name:"文化公园",value:1}],"骑行运动":[{name:"东钱湖",value:9},{name:"月湖公园",value:1},{name:"鼓楼",value:1},{name:"老外滩",value:1},{name:"东部新城",value:1},{name:"南塘老街",value:1},{name:"文化公园",value:1}],"露营野餐":[{name:"东钱湖",value:6},{name:"月湖公园",value:4},{name:"日湖公园",value:3},{name:"慈溪森林公园",value:2},{name:"宁波植物园",value:1},{name:"四明湖",value:1},{name:"鼓楼",value:1},{name:"宁波博物馆",value:1},{name:"老外滩",value:1},{name:"南塘老街",value:1}],"摆摊市集":[{name:"宁波植物园",value:1},{name:"日湖公园",value:1},{name:"天一广场",value:1}],"文化体验":[{name:"文化公园",value:5},{name:"月湖公园",value:2},{name:"鼓楼",value:2},{name:"东钱湖",value:1},{name:"日湖公园",value:1},{name:"宁波博物馆",value:1},{name:"老外滩",value:1},{name:"东部新城",value:1},{name:"南塘老街",value:1}],"夜景夜游":[{name:"东钱湖",value:7},{name:"老外滩",value:6},{name:"南塘老街",value:3},{name:"月湖公园",value:2},{name:"鼓楼",value:2},{name:"宁波植物园",value:1},{name:"东部新城",value:1},{name:"文化公园",value:1}]}
+        },
+        "温州": {
+            parks: [
+                {name: "三垟湿地", freq: 119, likes: 6765, comments: 1420, heat: 974015}, {name: "江心屿", freq: 74, likes: 11005, comments: 1551, heat: 929144}, {name: "楠溪江", freq: 40, likes: 5817, comments: 700, heat: 260680}, {name: "清河公园", freq: 61, likes: 2680, comments: 991, heat: 223931}, {name: "墨池公园", freq: 34, likes: 5432, comments: 286, heat: 194412}, {name: "马鞍池公园", freq: 39, likes: 2907, comments: 746, heat: 142467}, {name: "七都", freq: 36, likes: 2958, comments: 817, heat: 135900}, {name: "景山公园", freq: 33, likes: 2416, comments: 490, heat: 95898}, {name: "杨府山公园", freq: 35, likes: 1531, comments: 548, heat: 72765}, {name: "吹台山公园", freq: 18, likes: 3724, comments: 314, heat: 72684},
+                {name: "瓯江", freq: 33, likes: 1040, comments: 362, heat: 46266}, {name: "绣山公园", freq: 29, likes: 1148, comments: 408, heat: 45124}, {name: "大罗山", freq: 14, likes: 1198, comments: 320, heat: 21252}, {name: "玉苍山", freq: 25, likes: 592, comments: 100, heat: 17300}, {name: "龙湾潭", freq: 20, likes: 710, comments: 139, heat: 16980}, {name: "雁荡山", freq: 15, likes: 667, comments: 223, heat: 13350}, {name: "永嘉书院", freq: 2, likes: 4867, comments: 655, heat: 11044}, {name: "温州动物园", freq: 14, likes: 374, comments: 267, heat: 8974}, {name: "活水公园", freq: 19, likes: 219, comments: 156, heat: 7125}, {name: "龙港月湖公园", freq: 7, likes: 799, comments: 130, heat: 6503},
+                {name: "白鹿洲公园", freq: 3, likes: 670, comments: 311, heat: 2943}, {name: "茶山", freq: 6, likes: 317, comments: 48, heat: 2190}, {name: "鳌江九叠河公园", freq: 6, likes: 182, comments: 139, heat: 1926}, {name: "洞头岛", freq: 3, likes: 446, comments: 90, heat: 1608}, {name: "龙湾公园", freq: 10, likes: 132, comments: 28, heat: 1600}, {name: "乐清公园", freq: 5, likes: 218, comments: 75, heat: 1465}, {name: "瞿溪", freq: 3, likes: 281, comments: 27, heat: 924}, {name: "铜铃山", freq: 7, likes: 49, comments: 13, heat: 434}, {name: "桃花岛", freq: 4, likes: 64, comments: 36, heat: 400}, {name: "飞云湖", freq: 5, likes: 50, comments: 23, heat: 365},
+                {name: "四海山", freq: 3, likes: 99, comments: 18, heat: 351}, {name: "温州乐园", freq: 2, likes: 74, comments: 57, heat: 262}, {name: "郁金香公园", freq: 4, likes: 60, comments: 5, heat: 260}, {name: "瑞安公园", freq: 2, likes: 57, comments: 62, heat: 238}, {name: "瑞祥公园", freq: 3, likes: 14, comments: 2, heat: 48}, {name: "仙岩", freq: 2, likes: 13, comments: 1, heat: 28}, {name: "温州博物馆", freq: 1, likes: 22, comments: 0, heat: 22}, {name: "文祥湖公园", freq: 2, likes: 8, comments: 1, heat: 18}, {name: "南塘街", freq: 1, likes: 5, comments: 3, heat: 8}, {name: "瓯海公园", freq: 1, likes: 1, comments: 0, heat: 1}, {name: "苍南公园", freq: 1, likes: 0, comments: 0, heat: 0}
+            ],
+            activities: {"亲子溜娃":[{name:"三垟湿地",value:31},{name:"楠溪江",value:18},{name:"龙湾潭",value:15},{name:"江心屿",value:14},{name:"瓯江",value:12},{name:"杨府山公园",value:12},{name:"景山公园",value:11},{name:"吹台山公园",value:10},{name:"绣山公园",value:9},{name:"马鞍池公园",value:9}],"赏花赏景":[{name:"三垟湿地",value:40},{name:"马鞍池公园",value:31},{name:"江心屿",value:23},{name:"绣山公园",value:17},{name:"景山公园",value:15},{name:"杨府山公园",value:13},{name:"瓯江",value:12},{name:"楠溪江",value:12},{name:"吹台山公园",value:9},{name:"清河公园",value:9}],"拍照打卡":[{name:"三垟湿地",value:83},{name:"江心屿",value:50},{name:"墨池公园",value:24},{name:"绣山公园",value:21},{name:"景山公园",value:20},{name:"楠溪江",value:19},{name:"马鞍池公园",value:19},{name:"杨府山公园",value:18},{name:"瓯江",value:16},{name:"玉苍山",value:16}],"徒步登山":[{name:"龙湾潭",value:15},{name:"景山公园",value:11},{name:"大罗山",value:11},{name:"吹台山公园",value:9},{name:"玉苍山",value:9},{name:"雁荡山",value:8},{name:"楠溪江",value:7},{name:"三垟湿地",value:6},{name:"瞿溪",value:3},{name:"杨府山公园",value:3}],"玩水亲水":[{name:"楠溪江",value:15},{name:"龙湾潭",value:9},{name:"三垟湿地",value:4},{name:"雁荡山",value:4},{name:"墨池公园",value:2},{name:"瞿溪",value:2},{name:"杨府山公园",value:2},{name:"绣山公园",value:2},{name:"铜铃山",value:1},{name:"吹台山公园",value:1}],"骑行运动":[{name:"龙湾潭",value:9},{name:"三垟湿地",value:7},{name:"瓯江",value:5},{name:"楠溪江",value:5},{name:"景山公园",value:3},{name:"江心屿",value:2},{name:"清河公园",value:2},{name:"杨府山公园",value:2},{name:"乐清公园",value:2},{name:"玉苍山",value:1}],"露营野餐":[{name:"三垟湿地",value:23},{name:"楠溪江",value:22},{name:"江心屿",value:5},{name:"景山公园",value:4},{name:"杨府山公园",value:4},{name:"瓯江",value:3},{name:"清河公园",value:3},{name:"龙湾公园",value:3},{name:"铜铃山",value:2},{name:"温州动物园",value:1}],"摆摊市集":[{name:"楠溪江",value:3},{name:"三垟湿地",value:2},{name:"墨池公园",value:2},{name:"江心屿",value:1},{name:"瓯江",value:1},{name:"雁荡山",value:1}],"文化体验":[{name:"江心屿",value:11},{name:"三垟湿地",value:10},{name:"墨池公园",value:7},{name:"楠溪江",value:5},{name:"瓯江",value:4},{name:"雁荡山",value:4},{name:"绣山公园",value:3},{name:"温州动物园",value:2},{name:"杨府山公园",value:2},{name:"铜铃山",value:1}],"夜景夜游":[{name:"江心屿",value:7},{name:"瓯江",value:6},{name:"楠溪江",value:5},{name:"雁荡山",value:3},{name:"墨池公园",value:3},{name:"三垟湿地",value:2},{name:"景山公园",value:2},{name:"马鞍池公园",value:2},{name:"飞云湖",value:1},{name:"白鹿洲公园",value:1}]}
+        },
+        "嘉兴": {
+            parks: [
+                {name: "南湖", freq: 294, likes: 49097, comments: 6447, heat: 16329936}, {name: "银杏天鹅湖", freq: 241, likes: 23192, comments: 3861, heat: 6519773}, {name: "南北湖", freq: 77, likes: 9183, comments: 1266, heat: 804573}, {name: "植物园", freq: 94, likes: 4817, comments: 1129, heat: 558924}, {name: "子城遗址公园", freq: 55, likes: 8288, comments: 455, heat: 480865}, {name: "乌镇", freq: 23, likes: 17691, comments: 566, heat: 419911}, {name: "中央公园", freq: 71, likes: 3254, comments: 1361, heat: 327665}, {name: "月河", freq: 32, likes: 7632, comments: 636, heat: 264576}, {name: "三塔", freq: 89, likes: 1743, comments: 737, heat: 220720}, {name: "湘家荡", freq: 43, likes: 3826, comments: 650, heat: 192468},
+                {name: "西塘", freq: 25, likes: 6012, comments: 302, heat: 157850}, {name: "儿童公园", freq: 27, likes: 5086, comments: 635, heat: 154467}, {name: "凤凰湖", freq: 39, likes: 2101, comments: 505, heat: 101634}, {name: "新塍", freq: 29, likes: 3158, comments: 150, heat: 95932}, {name: "人民公园", freq: 47, likes: 1623, comments: 347, heat: 92590}, {name: "穆湖森林公园", freq: 32, likes: 1803, comments: 646, heat: 78368}, {name: "秀湖公园", freq: 38, likes: 1457, comments: 464, heat: 72998}, {name: "范蠡湖公园", freq: 37, likes: 1227, comments: 221, heat: 53576}, {name: "濮院", freq: 15, likes: 3057, comments: 229, heat: 49290}, {name: "盐官", freq: 20, likes: 1536, comments: 815, heat: 47020},
+                {name: "运河", freq: 25, likes: 1428, comments: 358, heat: 44650}, {name: "观潮", freq: 16, likes: 1307, comments: 740, heat: 32752}, {name: "鹃湖公园", freq: 19, likes: 984, comments: 369, heat: 25707}, {name: "姚家荡公园", freq: 22, likes: 883, comments: 203, heat: 23892}, {name: "大桥", freq: 5, likes: 3874, comments: 298, heat: 20860}, {name: "市民公园", freq: 11, likes: 1780, comments: 83, heat: 20493}, {name: "鄞州公园", freq: 6, likes: 2320, comments: 325, heat: 15870}, {name: "梅花洲", freq: 7, likes: 2193, comments: 33, heat: 15582}, {name: "城南", freq: 14, likes: 754, comments: 81, heat: 11690}, {name: "新城", freq: 2, likes: 3674, comments: 267, heat: 7882},
+                {name: "东湖", freq: 8, likes: 854, comments: 72, heat: 7408}, {name: "鲁迅公园", freq: 4, likes: 1556, comments: 289, heat: 7380}, {name: "秀洲公园", freq: 19, likes: 308, comments: 56, heat: 6916}, {name: "运河公园", freq: 8, likes: 519, comments: 102, heat: 4968}, {name: "梅湾街", freq: 4, likes: 1100, comments: 35, heat: 4540}, {name: "虞山公园", freq: 4, likes: 712, comments: 148, heat: 3440}, {name: "王江泾", freq: 6, likes: 321, comments: 80, heat: 2406}, {name: "秦湖公园", freq: 3, likes: 717, comments: 74, heat: 2373}, {name: "嘉北", freq: 11, likes: 100, comments: 93, heat: 2123}, {name: "月亮湾沙滩", freq: 4, likes: 496, comments: 31, heat: 2108},
+                {name: "城东", freq: 2, likes: 812, comments: 12, heat: 1648}, {name: "体育公园", freq: 6, likes: 172, comments: 69, heat: 1446}, {name: "揽秀园", freq: 4, likes: 182, comments: 13, heat: 780}, {name: "油车港", freq: 3, likes: 102, comments: 31, heat: 399}, {name: "凤桥", freq: 2, likes: 159, comments: 8, heat: 334}, {name: "长水", freq: 1, likes: 157, comments: 7, heat: 164}, {name: "包公园", freq: 2, likes: 48, comments: 15, heat: 126}, {name: "城西", freq: 2, likes: 44, comments: 9, heat: 106}, {name: "虹口公园", freq: 3, likes: 16, comments: 0, heat: 48}, {name: "大云", freq: 1, likes: 19, comments: 6, heat: 25},
+                {name: "和平公园", freq: 2, likes: 5, comments: 4, heat: 18}, {name: "余新", freq: 1, likes: 10, comments: 0, heat: 10}, {name: "城北", freq: 2, likes: 3, comments: 0, heat: 6}, {name: "练秋湖", freq: 1, likes: 5, comments: 0, heat: 5}, {name: "金山体育公园", freq: 1, likes: 0, comments: 0, heat: 0}, {name: "鸿山公园", freq: 1, likes: 0, comments: 0, heat: 0}
+            ],
+            activities: {"亲子溜娃":[{name:"儿童公园",value:27},{name:"南湖",value:20},{name:"中央公园",value:19},{name:"植物园",value:10},{name:"银杏天鹅湖",value:9},{name:"南北湖",value:8},{name:"湘家荡",value:7},{name:"运河",value:6},{name:"新塍",value:5},{name:"秀湖公园",value:5}],"赏花赏景":[{name:"南湖",value:24},{name:"植物园",value:10},{name:"姚家荡公园",value:9},{name:"范蠡湖公园",value:9},{name:"银杏天鹅湖",value:7},{name:"梅花洲",value:7},{name:"月河",value:6},{name:"三塔",value:5},{name:"运河",value:5},{name:"鹃湖公园",value:5}],"拍照打卡":[{name:"南湖",value:33},{name:"银杏天鹅湖",value:29},{name:"三塔",value:13},{name:"西塘",value:10},{name:"子城遗址公园",value:9},{name:"植物园",value:8},{name:"中央公园",value:7},{name:"月河",value:6},{name:"南北湖",value:6},{name:"运河",value:6}],"徒步登山":[{name:"南北湖",value:17},{name:"银杏天鹅湖",value:1},{name:"南湖",value:1},{name:"儿童公园",value:1},{name:"凤凰湖",value:1},{name:"新塍",value:1},{name:"月亮湾沙滩",value:1},{name:"盐官",value:1},{name:"范蠡湖公园",value:1}],"玩水亲水":[{name:"南湖",value:2},{name:"儿童公园",value:2},{name:"市民公园",value:1},{name:"新塍",value:1},{name:"湘家荡",value:1},{name:"月亮湾沙滩",value:1},{name:"西塘",value:1},{name:"姚家荡公园",value:1},{name:"范蠡湖公园",value:1},{name:"秀洲公园",value:1}],"骑行运动":[{name:"南湖",value:6},{name:"湘家荡",value:6},{name:"秀湖公园",value:5},{name:"南北湖",value:4},{name:"中央公园",value:3},{name:"鹃湖公园",value:3},{name:"植物园",value:2},{name:"凤凰湖",value:2},{name:"穆湖森林公园",value:2},{name:"秦湖公园",value:2}],"露营野餐":[{name:"秀湖公园",value:9},{name:"南湖",value:8},{name:"中央公园",value:8},{name:"湘家荡",value:7},{name:"穆湖森林公园",value:6},{name:"凤凰湖",value:5},{name:"南北湖",value:4},{name:"植物园",value:3},{name:"范蠡湖公园",value:3},{name:"秦湖公园",value:3}],"摆摊市集":[{name:"三塔",value:16},{name:"人民公园",value:12},{name:"银杏天鹅湖",value:10},{name:"南湖",value:5},{name:"凤凰湖",value:5},{name:"植物园",value:4},{name:"中央公园",value:3},{name:"月河",value:2},{name:"梅花洲",value:2},{name:"子城遗址公园",value:2}],"文化体验":[{name:"南湖",value:13},{name:"月河",value:12},{name:"子城遗址公园",value:11},{name:"西塘",value:7},{name:"乌镇",value:5},{name:"城南",value:5},{name:"银杏天鹅湖",value:3},{name:"运河",value:3},{name:"新塍",value:3},{name:"秀湖公园",value:3}],"夜景夜游":[{name:"南湖",value:10},{name:"子城遗址公园",value:7},{name:"月河",value:4},{name:"西塘",value:4},{name:"新塍",value:3},{name:"乌镇",value:3},{name:"南北湖",value:2},{name:"濮院",value:2},{name:"银杏天鹅湖",value:1},{name:"运河",value:1}]}
+        },
+        "绍兴": {
+            parks: [
+                {name: "府山", freq: 393, likes: 26003, comments: 9838, heat: 14085513}, {name: "瓜渚湖", freq: 194, likes: 12594, comments: 3711, heat: 3163170}, {name: "绍兴儿童公园", freq: 90, likes: 20193, comments: 4367, heat: 2210400}, {name: "鲁迅故里", freq: 69, likes: 25115, comments: 1404, heat: 1829811}, {name: "迪荡湖", freq: 168, likes: 5708, comments: 831, heat: 1098552}, {name: "镜湖湿地", freq: 171, likes: 3553, comments: 714, heat: 729657}, {name: "书圣故里", freq: 26, likes: 8543, comments: 631, heat: 238524}, {name: "东湖", freq: 47, likes: 4467, comments: 520, heat: 234389}, {name: "曹娥江", freq: 38, likes: 4443, comments: 1375, heat: 221084}, {name: "羊山体育公园", freq: 30, likes: 5979, comments: 393, heat: 191160},
+                {name: "八字桥", freq: 20, likes: 7679, comments: 978, heat: 173140}, {name: "蕺山", freq: 30, likes: 3296, comments: 377, heat: 110190}, {name: "五泄", freq: 14, likes: 5056, comments: 828, heat: 82376}, {name: "兰亭", freq: 30, likes: 2064, comments: 358, heat: 72660}, {name: "会稽山", freq: 18, likes: 3293, comments: 392, heat: 66330}, {name: "柯岩", freq: 38, likes: 1193, comments: 342, heat: 58330}, {name: "鉴湖", freq: 41, likes: 1138, comments: 234, heat: 56252}, {name: "梅山", freq: 22, likes: 654, comments: 269, heat: 20306}, {name: "塔山", freq: 34, likes: 362, comments: 64, heat: 14484}, {name: "大禹陵", freq: 15, likes: 465, comments: 167, heat: 9480},
+                {name: "沈园", freq: 8, likes: 783, comments: 191, heat: 7792}, {name: "安昌古镇", freq: 11, likes: 572, comments: 22, heat: 6534}, {name: "香榧森林公园", freq: 8, likes: 706, comments: 43, heat: 5992}, {name: "袍江未来汽车公园", freq: 6, likes: 384, comments: 42, heat: 2556}, {name: "十九峰", freq: 3, likes: 681, comments: 79, heat: 2280}, {name: "运河体育公园", freq: 2, likes: 1041, comments: 89, heat: 2260}, {name: "汽车文化公园", freq: 3, likes: 613, comments: 114, heat: 2181}, {name: "东白山", freq: 5, likes: 187, comments: 67, heat: 1270}, {name: "西施故里", freq: 2, likes: 186, comments: 1, heat: 374}, {name: "天姥山", freq: 1, likes: 107, comments: 37, heat: 144},
+                {name: "浦阳江", freq: 1, likes: 107, comments: 24, heat: 131}, {name: "诸暨体育公园", freq: 2, likes: 16, comments: 8, heat: 48}, {name: "明月公园", freq: 1, likes: 36, comments: 6, heat: 42}, {name: "钱清体育公园", freq: 3, likes: 3, comments: 0, heat: 9}, {name: "小舜江", freq: 1, likes: 5, comments: 3, heat: 8}, {name: "大佛寺", freq: 1, likes: 6, comments: 0, heat: 6}, {name: "吼山", freq: 2, likes: 2, comments: 0, heat: 4}, {name: "绍兴城东生态公园", freq: 1, likes: 1, comments: 1, heat: 2}, {name: "陆羽文化公园", freq: 1, likes: 2, comments: 0, heat: 2}
+            ],
+            activities: {"亲子溜娃":[{name:"镜湖湿地",value:102},{name:"绍兴儿童公园",value:90},{name:"府山",value:66},{name:"迪荡湖",value:54},{name:"瓜渚湖",value:48},{name:"羊山体育公园",value:30},{name:"鲁迅故里",value:20},{name:"会稽山",value:16},{name:"兰亭",value:15},{name:"东湖",value:14}],"赏花赏景":[{name:"瓜渚湖",value:164},{name:"府山",value:137},{name:"镜湖湿地",value:91},{name:"迪荡湖",value:51},{name:"鉴湖",value:27},{name:"柯岩",value:27},{name:"东湖",value:26},{name:"曹娥江",value:26},{name:"鲁迅故里",value:18},{name:"蕺山",value:16}],"运动健身":[{name:"府山",value:131},{name:"迪荡湖",value:121},{name:"镜湖湿地",value:72},{name:"羊山体育公园",value:27},{name:"鲁迅故里",value:23},{name:"蕺山",value:21},{name:"瓜渚湖",value:18},{name:"会稽山",value:16},{name:"曹娥江",value:14},{name:"大禹陵",value:13}],"拍照打卡":[{name:"府山",value:149},{name:"迪荡湖",value:119},{name:"瓜渚湖",value:83},{name:"镜湖湿地",value:62},{name:"鲁迅故里",value:35},{name:"绍兴儿童公园",value:32},{name:"鉴湖",value:30},{name:"东湖",value:26},{name:"曹娥江",value:26},{name:"蕺山",value:21}],"野餐露营":[{name:"镜湖湿地",value:134},{name:"瓜渚湖",value:117},{name:"府山",value:55},{name:"迪荡湖",value:42},{name:"曹娥江",value:35},{name:"羊山体育公园",value:30},{name:"鉴湖",value:27},{name:"柯岩",value:24},{name:"鲁迅故里",value:18},{name:"梅山",value:18}],"文化体验":[{name:"府山",value:134},{name:"迪荡湖",value:62},{name:"鲁迅故里",value:44},{name:"绍兴儿童公园",value:37},{name:"书圣故里",value:21},{name:"蕺山",value:19},{name:"镜湖湿地",value:19},{name:"八字桥",value:18},{name:"安昌古镇",value:11},{name:"瓜渚湖",value:10}],"休闲散步":[{name:"府山",value:118},{name:"迪荡湖",value:72},{name:"镜湖湿地",value:59},{name:"曹娥江",value:25},{name:"鲁迅故里",value:23},{name:"瓜渚湖",value:19},{name:"羊山体育公园",value:18},{name:"八字桥",value:17},{name:"塔山",value:16},{name:"书圣故里",value:16}],"约会聚会":[{name:"瓜渚湖",value:44},{name:"府山",value:19},{name:"迪荡湖",value:17},{name:"蕺山",value:7},{name:"镜湖湿地",value:7},{name:"鉴湖",value:6},{name:"绍兴儿童公园",value:3},{name:"塔山",value:3},{name:"沈园",value:3},{name:"东湖",value:1}],"观鸟自然":[{name:"镜湖湿地",value:171},{name:"府山",value:101},{name:"迪荡湖",value:39},{name:"梅山",value:20},{name:"柯岩",value:18},{name:"羊山体育公园",value:16},{name:"塔山",value:16},{name:"会稽山",value:16},{name:"蕺山",value:15},{name:"瓜渚湖",value:15}],"夜景观赏":[{name:"镜湖湿地",value:23},{name:"迪荡湖",value:21},{name:"瓜渚湖",value:9},{name:"蕺山",value:4},{name:"鲁迅故里",value:4},{name:"府山",value:3},{name:"书圣故里",value:3},{name:"沈园",value:3},{name:"汽车文化公园",value:3},{name:"西施故里",value:2}]}
+        },
+        "湖州": {
+            parks: [
+                {name: "飞英公园", freq: 900, likes: 0, comments: 0, heat: 56357100}, {name: "莫干山", freq: 247, likes: 0, comments: 0, heat: 17916639}, {name: "南浔古镇", freq: 83, likes: 0, comments: 0, heat: 3128187}, {name: "湖州西山漾", freq: 143, likes: 0, comments: 0, heat: 2120976}, {name: "湖州湿地公园", freq: 50, likes: 0, comments: 0, heat: 286950}, {name: "衣裳街", freq: 29, likes: 0, comments: 0, heat: 234059}, {name: "飞英塔", freq: 78, likes: 0, comments: 0, heat: 217074}, {name: "湖州莲花庄公园", freq: 58, likes: 0, comments: 0, heat: 159906}, {name: "湖州人民公园", freq: 14, likes: 0, comments: 0, heat: 133868}, {name: "湖州潜山公园", freq: 42, likes: 0, comments: 0, heat: 118356},
+                {name: "湖州体育公园", freq: 25, likes: 0, comments: 0, heat: 62475}, {name: "湖州小西街", freq: 8, likes: 0, comments: 0, heat: 44368}, {name: "湖州长岛公园", freq: 27, likes: 0, comments: 0, heat: 28242}, {name: "湖州儿童公园", freq: 47, likes: 0, comments: 0, heat: 16967}, {name: "湖州河滨公园", freq: 20, likes: 0, comments: 0, heat: 13360}, {name: "铁佛寺", freq: 11, likes: 0, comments: 0, heat: 6842}, {name: "湖州长兴仙山湖", freq: 2, likes: 0, comments: 0, heat: 308}, {name: "龙之梦乐园", freq: 4, likes: 0, comments: 0, heat: 204}, {name: "湖州德清下渚湖湿地", freq: 7, likes: 0, comments: 0, heat: 182}, {name: "湖州森林公园", freq: 3, likes: 0, comments: 0, heat: 72},
+                {name: "湖州长颈鹿公园", freq: 1, likes: 0, comments: 0, heat: 5}, {name: "湖州长兴十里银杏长廊", freq: 1, likes: 0, comments: 0, heat: 1}
+            ],
+            activities: {"亲子溜娃":[{name:"飞英公园",value:175},{name:"莫干山",value:68},{name:"湖州西山漾",value:56},{name:"湖州儿童公园",value:47},{name:"南浔古镇",value:39},{name:"湖州湿地公园",value:35},{name:"湖州体育公园",value:22},{name:"湖州长岛公园",value:7},{name:"飞英塔",value:6},{name:"衣裳街",value:6}],"赏花赏景":[{name:"飞英公园",value:406},{name:"莫干山",value:179},{name:"湖州西山漾",value:88},{name:"湖州莲花庄公园",value:45},{name:"南浔古镇",value:44},{name:"湖州湿地公园",value:34},{name:"飞英塔",value:25},{name:"湖州长岛公园",value:23},{name:"湖州潜山公园",value:10},{name:"衣裳街",value:10}],"运动健身":[{name:"莫干山",value:149},{name:"飞英公园",value:57},{name:"湖州西山漾",value:38},{name:"湖州体育公园",value:23},{name:"湖州湿地公园",value:18},{name:"南浔古镇",value:16},{name:"湖州潜山公园",value:9},{name:"飞英塔",value:7},{name:"湖州儿童公园",value:2},{name:"湖州莲花庄公园",value:1}],"拍照打卡":[{name:"飞英公园",value:633},{name:"莫干山",value:189},{name:"湖州西山漾",value:114},{name:"南浔古镇",value:61},{name:"湖州莲花庄公园",value:58},{name:"飞英塔",value:45},{name:"湖州湿地公园",value:29},{name:"衣裳街",value:18},{name:"湖州长岛公园",value:15},{name:"湖州人民公园",value:14}],"野餐露营":[{name:"飞英公园",value:126},{name:"莫干山",value:123},{name:"湖州西山漾",value:84},{name:"湖州湿地公园",value:38},{name:"湖州体育公园",value:22},{name:"湖州潜山公园",value:16},{name:"南浔古镇",value:15},{name:"湖州长岛公园",value:12},{name:"飞英塔",value:9},{name:"湖州河滨公园",value:5}],"文化体验":[{name:"飞英公园",value:127},{name:"莫干山",value:89},{name:"南浔古镇",value:83},{name:"飞英塔",value:55},{name:"湖州西山漾",value:23},{name:"衣裳街",value:19},{name:"湖州湿地公园",value:13},{name:"铁佛寺",value:6},{name:"湖州长岛公园",value:4},{name:"湖州小西街",value:4}],"休闲散步":[{name:"莫干山",value:112},{name:"飞英公园",value:78},{name:"湖州西山漾",value:40},{name:"南浔古镇",value:27},{name:"湖州潜山公园",value:21},{name:"飞英塔",value:14},{name:"湖州湿地公园",value:13},{name:"衣裳街",value:13},{name:"湖州长岛公园",value:8},{name:"铁佛寺",value:7}],"约会聚会":[{name:"莫干山",value:80},{name:"飞英公园",value:53},{name:"湖州西山漾",value:22},{name:"南浔古镇",value:15},{name:"湖州湿地公园",value:15},{name:"湖州莲花庄公园",value:6},{name:"湖州长岛公园",value:3},{name:"飞英塔",value:3},{name:"衣裳街",value:1},{name:"龙之梦乐园",value:1}],"观鸟自然":[{name:"莫干山",value:117},{name:"湖州西山漾",value:111},{name:"飞英公园",value:70},{name:"湖州湿地公园",value:50},{name:"湖州体育公园",value:19},{name:"湖州河滨公园",value:15},{name:"湖州潜山公园",value:13},{name:"南浔古镇",value:10},{name:"湖州莲花庄公园",value:8},{name:"湖州德清下渚湖湿地",value:7}],"夜景观赏":[{name:"南浔古镇",value:42},{name:"莫干山",value:24},{name:"衣裳街",value:10},{name:"飞英公园",value:7},{name:"湖州西山漾",value:5},{name:"铁佛寺",value:4},{name:"湖州湿地公园",value:3},{name:"湖州小西街",value:3},{name:"湖州体育公园",value:2},{name:"湖州河滨公园",value:1}]}
+        },
+        "金华": {
+            parks: [
+                {name: "森林公园", freq: 96, likes: 6559, comments: 1491, heat: 772800}, {name: "婺州公园", freq: 124, likes: 5193, comments: 937, heat: 760120}, {name: "鹿女湖", freq: 75, likes: 4595, comments: 855, heat: 408750}, {name: "浦江郊野公园", freq: 65, likes: 3836, comments: 772, heat: 299520}, {name: "湿地公园", freq: 55, likes: 3092, comments: 420, heat: 193160}, {name: "文化公园", freq: 39, likes: 3177, comments: 922, heat: 159861}, {name: "江滨公园", freq: 29, likes: 1907, comments: 499, heat: 69774}, {name: "儿童公园", freq: 17, likes: 2381, comments: 713, heat: 52598}, {name: "金华山", freq: 36, likes: 887, comments: 307, heat: 42984}, {name: "燕尾洲公园", freq: 23, likes: 1040, comments: 260, heat: 29900},
+                {name: "骆宾王公园", freq: 23, likes: 1006, comments: 262, heat: 29164}, {name: "金华湖", freq: 16, likes: 989, comments: 445, heat: 22944}, {name: "牛头山", freq: 25, likes: 693, comments: 184, heat: 21925}, {name: "赤山公园", freq: 22, likes: 727, comments: 190, heat: 20174}, {name: "湖海塘公园", freq: 22, likes: 679, comments: 117, heat: 17512}, {name: "八咏公园", freq: 16, likes: 750, comments: 113, heat: 13808}, {name: "尖峰山", freq: 15, likes: 566, comments: 292, heat: 12870}, {name: "金满湖公园", freq: 15, likes: 585, comments: 157, heat: 11130}, {name: "体育公园", freq: 10, likes: 797, comments: 136, heat: 9330}, {name: "植物园", freq: 10, likes: 624, comments: 192, heat: 8160},
+                {name: "东白山", freq: 11, likes: 487, comments: 148, heat: 6985}, {name: "九峰山", freq: 7, likes: 866, comments: 63, heat: 6503}, {name: "艾青文化公园", freq: 9, likes: 556, comments: 79, heat: 5715}, {name: "人民公园", freq: 13, likes: 249, comments: 94, heat: 4459}, {name: "滨江公园", freq: 6, likes: 624, comments: 76, heat: 4200}, {name: "双龙洞", freq: 8, likes: 308, comments: 67, heat: 3000}, {name: "东阳公园", freq: 7, likes: 199, comments: 67, heat: 1862}, {name: "兰溪公园", freq: 10, likes: 126, comments: 55, heat: 1810}, {name: "白云山", freq: 6, likes: 144, comments: 111, heat: 1530}, {name: "绣湖公园", freq: 7, likes: 127, comments: 23, heat: 1050},
+                {name: "青山湖", freq: 3, likes: 212, comments: 66, heat: 834}, {name: "金东乐园", freq: 3, likes: 234, comments: 31, heat: 795}, {name: "浦江公园", freq: 4, likes: 29, comments: 118, heat: 588}, {name: "铜鉴湖", freq: 2, likes: 141, comments: 57, heat: 396}, {name: "千岛湖", freq: 2, likes: 185, comments: 3, heat: 376}, {name: "义乌公园", freq: 3, likes: 88, comments: 21, heat: 327}, {name: "通济湖", freq: 8, likes: 19, comments: 20, heat: 312}, {name: "横店影视城", freq: 2, likes: 132, comments: 10, heat: 284}, {name: "花溪", freq: 3, likes: 66, comments: 15, heat: 243}, {name: "虎岩山", freq: 1, likes: 168, comments: 17, heat: 185},
+                {name: "永康公园", freq: 4, likes: 20, comments: 16, heat: 144}, {name: "婺城公园", freq: 2, likes: 41, comments: 25, heat: 132}, {name: "虎丘湿地公园", freq: 2, likes: 50, comments: 8, heat: 116}, {name: "万佛塔公园", freq: 1, likes: 14, comments: 66, heat: 80}, {name: "积道山", freq: 2, likes: 25, comments: 5, heat: 60}, {name: "方岩", freq: 2, likes: 21, comments: 8, heat: 58}, {name: "法治公园", freq: 2, likes: 25, comments: 0, heat: 50}, {name: "仙源湖", freq: 1, likes: 35, comments: 10, heat: 45}, {name: "月亮湾公园", freq: 2, likes: 13, comments: 1, heat: 28}, {name: "湖璟园", freq: 1, likes: 0, comments: 17, heat: 17},
+                {name: "武义公园", freq: 1, likes: 14, comments: 2, heat: 16}, {name: "玉泉湖", freq: 1, likes: 7, comments: 0, heat: 7}, {name: "大盘山", freq: 1, likes: 1, comments: 0, heat: 1}
+            ],
+            activities: {"亲子溜娃":[{name:"浦江郊野公园",value:32},{name:"婺州公园",value:31},{name:"森林公园",value:22},{name:"鹿女湖",value:18},{name:"文化公园",value:17},{name:"儿童公园",value:17},{name:"湿地公园",value:15},{name:"金华山",value:12},{name:"湖海塘公园",value:10},{name:"骆宾王公园",value:8}],"赏花赏景":[{name:"鹿女湖",value:41},{name:"森林公园",value:34},{name:"婺州公园",value:32},{name:"浦江郊野公园",value:23},{name:"金华山",value:19},{name:"燕尾洲公园",value:16},{name:"湿地公园",value:13},{name:"赤山公园",value:13},{name:"牛头山",value:13},{name:"金满湖公园",value:11}],"拍照打卡":[{name:"婺州公园",value:76},{name:"鹿女湖",value:46},{name:"森林公园",value:37},{name:"文化公园",value:29},{name:"湿地公园",value:22},{name:"江滨公园",value:22},{name:"浦江郊野公园",value:20},{name:"骆宾王公园",value:17},{name:"金华山",value:17},{name:"燕尾洲公园",value:14}],"徒步登山":[{name:"森林公园",value:30},{name:"牛头山",value:19},{name:"鹿女湖",value:14},{name:"金华山",value:8},{name:"东白山",value:7},{name:"九峰山",value:7},{name:"尖峰山",value:6},{name:"湿地公园",value:6},{name:"婺州公园",value:3},{name:"文化公园",value:3}],"玩水亲水":[{name:"鹿女湖",value:10},{name:"森林公园",value:7},{name:"浦江郊野公园",value:6},{name:"婺州公园",value:5},{name:"牛头山",value:5},{name:"湖海塘公园",value:4},{name:"双龙洞",value:3},{name:"江滨公园",value:3},{name:"金华湖",value:3},{name:"金满湖公园",value:3}],"骑行运动":[{name:"浦江郊野公园",value:14},{name:"湿地公园",value:9},{name:"森林公园",value:6},{name:"江滨公园",value:5},{name:"植物园",value:5},{name:"鹿女湖",value:3},{name:"婺州公园",value:2},{name:"兰溪公园",value:2},{name:"金华山",value:2},{name:"文化公园",value:2}],"露营野餐":[{name:"浦江郊野公园",value:26},{name:"森林公园",value:22},{name:"湿地公园",value:15},{name:"鹿女湖",value:10},{name:"婺州公园",value:10},{name:"文化公园",value:8},{name:"金满湖公园",value:8},{name:"湖海塘公园",value:7},{name:"金华山",value:6},{name:"江滨公园",value:6}],"摆摊市集":[{name:"金华山",value:6},{name:"湿地公园",value:4},{name:"森林公园",value:4},{name:"体育公园",value:3},{name:"人民公园",value:3},{name:"婺州公园",value:2},{name:"湖海塘公园",value:2},{name:"燕尾洲公园",value:2},{name:"鹿女湖",value:1},{name:"虎丘湿地公园",value:1}],"文化体验":[{name:"文化公园",value:39},{name:"艾青文化公园",value:9},{name:"婺州公园",value:8},{name:"湿地公园",value:5},{name:"森林公园",value:5},{name:"浦江郊野公园",value:4},{name:"双龙洞",value:4},{name:"八咏公园",value:4},{name:"鹿女湖",value:3},{name:"金华山",value:3}],"夜景夜游":[{name:"婺州公园",value:7},{name:"金华山",value:5},{name:"八咏公园",value:4},{name:"燕尾洲公园",value:4},{name:"尖峰山",value:3},{name:"浦江郊野公园",value:3},{name:"江滨公园",value:3},{name:"湖海塘公园",value:3},{name:"湿地公园",value:2},{name:"森林公园",value:2}]}
+        },
+        "衢州": {
+            parks: [
+                {name: "府山公园", freq: 403, likes: 11412, comments: 2148, heat: 5464680}, {name: "衢州儿童公园", freq: 313, likes: 3939, comments: 2076, heat: 1882695}, {name: "烂柯山", freq: 105, likes: 1484, comments: 256, heat: 182700}, {name: "水亭门", freq: 85, likes: 5765, comments: 867, heat: 563720}, {name: "鹿鸣公园", freq: 81, likes: 10396, comments: 780, heat: 905256}, {name: "浮石古渡水文化公园", freq: 78, likes: 529, comments: 194, heat: 56394}, {name: "衢江", freq: 74, likes: 1952, comments: 336, heat: 169312}, {name: "城市森林公园", freq: 51, likes: 649, comments: 411, heat: 54060}, {name: "孔子文化公园", freq: 33, likes: 404, comments: 37, heat: 14553}, {name: "诗词公园", freq: 24, likes: 671, comments: 162, heat: 19992},
+                {name: "水杉湖", freq: 19, likes: 4850, comments: 1194, heat: 114836}, {name: "东明湖公园", freq: 17, likes: 342, comments: 44, heat: 6562}, {name: "须江公园", freq: 17, likes: 175, comments: 17, heat: 3264}, {name: "钱江源国家森林公园", freq: 16, likes: 353, comments: 85, heat: 7008}, {name: "乌溪江", freq: 15, likes: 721, comments: 304, heat: 15375}, {name: "辉埠矿山公园", freq: 14, likes: 133, comments: 13, heat: 2044}, {name: "江郎山", freq: 14, likes: 926, comments: 208, heat: 15876}, {name: "天脊龙门", freq: 13, likes: 182, comments: 32, heat: 2782}, {name: "天王塔", freq: 11, likes: 1439, comments: 182, heat: 17831}, {name: "亚运公园", freq: 10, likes: 104, comments: 42, heat: 1460},
+                {name: "衢江凤凰湖公园", freq: 10, likes: 0, comments: 0, heat: 0}, {name: "须女湖", freq: 9, likes: 41, comments: 0, heat: 369}, {name: "乌石山", freq: 9, likes: 243, comments: 61, heat: 2736}, {name: "大南门遗址公园", freq: 9, likes: 125, comments: 13, heat: 1242}, {name: "凤翔洲水文化公园", freq: 9, likes: 565, comments: 41, heat: 5454}, {name: "智慧新城草坪公园", freq: 8, likes: 88, comments: 88, heat: 1408}, {name: "衢江网红沙滩", freq: 8, likes: 612, comments: 56, heat: 5344}, {name: "鹿鸣山", freq: 6, likes: 1378, comments: 183, heat: 9366}, {name: "虎山公园", freq: 6, likes: 8, comments: 17, heat: 150}, {name: "衢江市民公园", freq: 3, likes: 46, comments: 13, heat: 177},
+                {name: "廿八都", freq: 2, likes: 457, comments: 74, heat: 1062}, {name: "龙游石窟", freq: 2, likes: 91, comments: 175, heat: 532}, {name: "龙潭中湖公园", freq: 1, likes: 530, comments: 134, heat: 664}, {name: "衢州城墙", freq: 1, likes: 11, comments: 0, heat: 11}, {name: "衢江区秋沙鸭公园", freq: 1, likes: 0, comments: 0, heat: 0}
+            ],
+            activities: {"亲子溜娃":[{name:"衢州儿童公园",value:313},{name:"府山公园",value:40},{name:"鹿鸣公园",value:7},{name:"须江公园",value:5},{name:"亚运公园",value:3},{name:"烂柯山",value:2},{name:"乌溪江",value:2},{name:"钱江源国家森林公园",value:2},{name:"衢江",value:1},{name:"江郎山",value:1}],"赏花赏景":[{name:"府山公园",value:36},{name:"衢州儿童公园",value:26},{name:"衢江",value:16},{name:"衢江凤凰湖公园",value:10},{name:"鹿鸣公园",value:6},{name:"烂柯山",value:4},{name:"乌石山",value:3},{name:"乌溪江",value:3},{name:"水亭门",value:2},{name:"钱江源国家森林公园",value:2}],"拍照打卡":[{name:"衢州儿童公园",value:47},{name:"府山公园",value:18},{name:"衢江",value:13},{name:"鹿鸣公园",value:11},{name:"水亭门",value:11},{name:"烂柯山",value:11},{name:"智慧新城草坪公园",value:8},{name:"衢江网红沙滩",value:8},{name:"天王塔",value:6},{name:"须江公园",value:5}],"徒步登山":[{name:"钱江源国家森林公园",value:3},{name:"衢江",value:2},{name:"江郎山",value:2}],"玩水亲水":[{name:"鹿鸣公园",value:6},{name:"衢江",value:2}],"骑行运动":[{name:"鹿鸣公园",value:7},{name:"水亭门",value:2},{name:"府山公园",value:1},{name:"烂柯山",value:1},{name:"衢江",value:1},{name:"乌溪江",value:1},{name:"城市森林公园",value:1}],"露营野餐":[{name:"智慧新城草坪公园",value:8},{name:"衢州儿童公园",value:6},{name:"府山公园",value:1},{name:"水亭门",value:1},{name:"乌溪江",value:1},{name:"城市森林公园",value:1}],"摆摊市集":[{name:"烂柯山",value:9},{name:"水亭门",value:3},{name:"亚运公园",value:1},{name:"龙潭中湖公园",value:1}],"文化体验":[{name:"浮石古渡水文化公园",value:78},{name:"孔子文化公园",value:33},{name:"府山公园",value:31},{name:"凤翔洲水文化公园",value:9},{name:"水亭门",value:6},{name:"鹿鸣公园",value:5},{name:"衢江",value:4},{name:"天王塔",value:2},{name:"烂柯山",value:2},{name:"须江公园",value:1}],"夜景夜游":[{name:"水亭门",value:11},{name:"府山公园",value:7},{name:"天王塔",value:6},{name:"衢江",value:4},{name:"烂柯山",value:2},{name:"鹿鸣公园",value:1},{name:"亚运公园",value:1},{name:"须江公园",value:1}]}
+        },
+        "台州": {
+            parks: [
+                {name: "路桥中央山公园", freq: 167, likes: 9082, comments: 1491, heat: 1765691}, {name: "森林公园", freq: 45, likes: 8723, comments: 1141, heat: 443880}, {name: "灵湖", freq: 68, likes: 3333, comments: 678, heat: 272748}, {name: "中央公园", freq: 13, likes: 13639, comments: 1436, heat: 195975}, {name: "国清寺", freq: 23, likes: 6369, comments: 1298, heat: 176341}, {name: "神仙居", freq: 28, likes: 2620, comments: 489, heat: 87052}, {name: "天台山", freq: 30, likes: 1343, comments: 497, heat: 55200}, {name: "中山公园", freq: 12, likes: 3306, comments: 606, heat: 46944}, {name: "永宁公园", freq: 34, likes: 873, comments: 205, heat: 36652}, {name: "飞龙湖", freq: 25, likes: 731, comments: 158, heat: 22225},
+                {name: "东湖公园", freq: 28, likes: 641, comments: 110, heat: 21028}, {name: "台州府城墙", freq: 7, likes: 2082, comments: 278, heat: 16520}, {name: "儿童公园", freq: 19, likes: 625, comments: 154, heat: 14801}, {name: "长潭水库", freq: 15, likes: 732, comments: 186, heat: 13770}, {name: "九龙湖", freq: 21, likes: 417, comments: 106, heat: 10983}, {name: "灵湖公园", freq: 16, likes: 344, comments: 78, heat: 6752}, {name: "体育公园", freq: 15, likes: 317, comments: 126, heat: 6645}, {name: "滨江森林公园", freq: 3, likes: 1545, comments: 237, heat: 5346}, {name: "江滨公园", freq: 13, likes: 321, comments: 60, heat: 4953}, {name: "始丰湖", freq: 14, likes: 245, comments: 73, heat: 4452},
+                {name: "文化公园", freq: 7, likes: 541, comments: 50, heat: 4137}, {name: "白鹭湾湿地公园", freq: 14, likes: 227, comments: 68, heat: 4130}, {name: "华顶山", freq: 7, likes: 229, comments: 175, heat: 2828}, {name: "椒江大桥体育公园", freq: 5, likes: 253, comments: 106, heat: 1795}, {name: "滨江公园", freq: 5, likes: 157, comments: 119, heat: 1380}, {name: "人民公园", freq: 6, likes: 170, comments: 56, heat: 1356}, {name: "青山湖森林公园", freq: 1, likes: 904, comments: 83, heat: 987}, {name: "洋湖", freq: 1, likes: 881, comments: 104, heat: 985}, {name: "漩门湾湿地公园", freq: 9, likes: 59, comments: 40, heat: 891}, {name: "天台山大瀑布", freq: 4, likes: 112, comments: 75, heat: 748},
+                {name: "华顶国家森林公园", freq: 5, likes: 93, comments: 48, heat: 705}, {name: "路桥儿童公园", freq: 5, likes: 101, comments: 30, heat: 655}, {name: "三门江森林公园", freq: 4, likes: 114, comments: 40, heat: 616}, {name: "方山", freq: 6, likes: 66, comments: 12, heat: 468}, {name: "世纪公园", freq: 2, likes: 195, comments: 16, heat: 422}, {name: "始丰溪", freq: 2, likes: 179, comments: 23, heat: 404}, {name: "永安溪", freq: 7, likes: 34, comments: 17, heat: 357}, {name: "长屿硐天", freq: 4, likes: 44, comments: 20, heat: 256}, {name: "始丰溪国家湿地公园", freq: 1, likes: 169, comments: 23, heat: 192}, {name: "杨戴文化公园", freq: 3, likes: 47, comments: 4, heat: 153},
+                {name: "生态公园", freq: 2, likes: 43, comments: 32, heat: 150}, {name: "温岭碗头山森林公园", freq: 1, likes: 146, comments: 1, heat: 147}, {name: "玉环湖", freq: 4, likes: 24, comments: 12, heat: 144}, {name: "黄岩儿童公园", freq: 1, likes: 79, comments: 10, heat: 89}, {name: "石门国家森林公园", freq: 1, likes: 62, comments: 25, heat: 87}, {name: "金清龙泰", freq: 1, likes: 48, comments: 7, heat: 55}, {name: "沙埠儿童公园", freq: 1, likes: 34, comments: 15, heat: 49}, {name: "白河城市森林公园", freq: 1, likes: 38, comments: 4, heat: 42}, {name: "龙泉山森林公园", freq: 1, likes: 34, comments: 5, heat: 39}, {name: "温岭碗头山体育公园", freq: 2, likes: 12, comments: 5, heat: 34},
+                {name: "赭溪老街", freq: 2, likes: 13, comments: 4, heat: 34}, {name: "玉环湿地公园", freq: 3, likes: 9, comments: 2, heat: 33}, {name: "台州湾湿地公园", freq: 1, likes: 17, comments: 3, heat: 20}, {name: "温岭虎山儿童公园", freq: 1, likes: 10, comments: 9, heat: 19}, {name: "九龙湖湿地公园", freq: 2, likes: 4, comments: 3, heat: 14}
+            ],
+            activities: {"拍照打卡":[{name:"路桥中央山公园",value:109},{name:"灵湖",value:32},{name:"神仙居",value:20},{name:"森林公园",value:19},{name:"永宁公园",value:16},{name:"飞龙湖",value:14},{name:"国清寺",value:13},{name:"天台山",value:12},{name:"东湖公园",value:12},{name:"九龙湖",value:9}],"亲子溜娃":[{name:"路桥中央山公园",value:22},{name:"儿童公园",value:19},{name:"森林公园",value:9},{name:"永宁公园",value:8},{name:"飞龙湖",value:5},{name:"神仙居",value:4},{name:"灵湖",value:4},{name:"体育公园",value:3},{name:"江滨公园",value:3},{name:"九龙湖",value:3}],"散步漫游":[{name:"路桥中央山公园",value:15},{name:"灵湖",value:12},{name:"神仙居",value:11},{name:"东湖公园",value:8},{name:"森林公园",value:8},{name:"国清寺",value:6},{name:"天台山",value:5},{name:"九龙湖",value:4},{name:"中山公园",value:4},{name:"永安溪",value:4}],"露营":[{name:"飞龙湖",value:9},{name:"路桥中央山公园",value:8},{name:"白鹭湾湿地公园",value:6},{name:"灵湖",value:5},{name:"九龙湖",value:4},{name:"长潭水库",value:4},{name:"森林公园",value:3},{name:"儿童公园",value:3},{name:"灵湖公园",value:2},{name:"始丰湖",value:2}],"跑步":[{name:"路桥中央山公园",value:8},{name:"灵湖",value:5},{name:"九龙湖",value:4},{name:"灵湖公园",value:4},{name:"东湖公园",value:1},{name:"始丰湖",value:1},{name:"森林公园",value:1},{name:"永宁公园",value:1},{name:"永安溪",value:1},{name:"玉环湖",value:1}],"野餐":[{name:"路桥中央山公园",value:6},{name:"飞龙湖",value:5},{name:"森林公园",value:4},{name:"灵湖",value:3},{name:"九龙湖",value:2},{name:"中央公园",value:2},{name:"白鹭湾湿地公园",value:2},{name:"儿童公园",value:1},{name:"方山",value:1},{name:"梁弄四明湖",value:1}],"骑行":[{name:"路桥中央山公园",value:5},{name:"灵湖",value:4},{name:"森林公园",value:3},{name:"灵湖公园",value:3},{name:"东湖公园",value:2},{name:"永安溪",value:2},{name:"飞龙湖",value:2},{name:"神仙居",value:2},{name:"玉环湖",value:2},{name:"中山公园",value:1}],"划船":[{name:"始丰湖",value:4},{name:"东湖公园",value:6},{name:"漩门湾湿地公园",value:3},{name:"灵湖",value:2},{name:"灵湖公园",value:2},{name:"神仙居",value:2},{name:"永宁公园",value:2},{name:"飞龙湖",value:2},{name:"儿童公园",value:1},{name:"天台山",value:1}],"放风筝":[{name:"飞龙湖",value:4},{name:"儿童公园",value:2},{name:"森林公园",value:2},{name:"九龙湖",value:1},{name:"路桥中央山公园",value:1},{name:"玉环湖",value:1}],"钓鱼":[{name:"森林公园",value:1},{name:"永宁公园",value:1},{name:"永安溪",value:1},{name:"神仙居",value:1},{name:"飞龙湖",value:1}]}
+        },
+        "丽水": {
+            parks: [
+                {name: "白云山", freq: 57, likes: 1335, comments: 490, heat: 104025}, {name: "仙都", freq: 39, likes: 1847, comments: 428, heat: 88725}, {name: "古堰画乡", freq: 32, likes: 2415, comments: 285, heat: 86400}, {name: "龙泉山", freq: 21, likes: 2361, comments: 519, heat: 60480}, {name: "南明湖", freq: 24, likes: 603, comments: 287, heat: 21360}, {name: "遂昌金矿", freq: 20, likes: 578, comments: 109, heat: 13740}, {name: "陈家铺村", freq: 7, likes: 1645, comments: 49, heat: 11858}, {name: "杨家堂村", freq: 11, likes: 818, comments: 84, heat: 9922}, {name: "云和梯田", freq: 8, likes: 701, comments: 207, heat: 7264}, {name: "体育公园", freq: 21, likes: 149, comments: 79, heat: 4788},
+                {name: "百山祖", freq: 18, likes: 215, comments: 50, heat: 4770}, {name: "龙泉公园", freq: 8, likes: 347, comments: 132, heat: 3832}, {name: "松阳老街", freq: 5, likes: 208, comments: 24, heat: 1160}, {name: "千佛山", freq: 3, likes: 245, comments: 0, heat: 735}, {name: "松庄村", freq: 3, likes: 207, comments: 0, heat: 621}, {name: "畲乡之窗", freq: 4, likes: 120, comments: 1, heat: 484}, {name: "青瓷小镇", freq: 2, likes: 224, comments: 4, heat: 456}, {name: "石门洞", freq: 6, likes: 61, comments: 1, heat: 372}, {name: "独山", freq: 3, likes: 104, comments: 17, heat: 363}, {name: "青田石雕", freq: 4, likes: 82, comments: 2, heat: 336},
+                {name: "松阳古村", freq: 3, likes: 91, comments: 2, heat: 279}, {name: "大漈", freq: 4, likes: 23, comments: 17, heat: 160}, {name: "丽水博物馆", freq: 2, likes: 17, comments: 43, heat: 120}, {name: "松阴溪", freq: 2, likes: 40, comments: 0, heat: 80}, {name: "巾子峰", freq: 2, likes: 16, comments: 2, heat: 36}, {name: "缙云公园", freq: 1, likes: 30, comments: 2, heat: 32}, {name: "河阳古民居", freq: 2, likes: 9, comments: 1, heat: 20}, {name: "延庆寺塔", freq: 1, likes: 17, comments: 1, heat: 18}, {name: "月山", freq: 1, likes: 8, comments: 5, heat: 13}, {name: "通济堰", freq: 2, likes: 3, comments: 0, heat: 6}, {name: "庆元公园", freq: 1, likes: 2, comments: 0, heat: 2}, {name: "丽水体育中心", freq: 1, likes: 0, comments: 1, heat: 1}
+            ],
+            activities: {"亲子溜娃":[{name:"龙泉山",value:14},{name:"遂昌金矿",value:8},{name:"白云山",value:7},{name:"体育公园",value:6},{name:"古堰画乡",value:5},{name:"南明山",value:4},{name:"南明湖",value:4},{name:"百山祖",value:4},{name:"龙泉公园",value:4},{name:"云和梯田",value:3}],"赏花赏景":[{name:"仙都",value:17},{name:"白云山",value:16},{name:"古堰画乡",value:15},{name:"龙泉山",value:13},{name:"南明湖",value:12},{name:"遂昌金矿",value:7},{name:"南明山",value:6},{name:"湖山",value:6},{name:"百山祖",value:6},{name:"云和梯田",value:5}],"拍照打卡":[{name:"白云山",value:22},{name:"仙都",value:21},{name:"古堰画乡",value:20},{name:"龙泉山",value:12},{name:"南明湖",value:11},{name:"体育公园",value:9},{name:"南明山",value:7},{name:"遂昌金矿",value:7},{name:"缙云山",value:5},{name:"湖山",value:4}],"徒步登山":[{name:"白云山",value:33},{name:"龙泉山",value:17},{name:"仙都",value:10},{name:"南明山",value:8},{name:"百山祖",value:6},{name:"缙云山",value:5},{name:"遂昌金矿",value:5},{name:"古堰画乡",value:3},{name:"青田石雕",value:2},{name:"石门洞",value:2}],"玩水亲水":[{name:"体育公园",value:4},{name:"仙都",value:4},{name:"湖山",value:3},{name:"白云山",value:2},{name:"南明山",value:2},{name:"龙泉山",value:2},{name:"南明湖",value:1},{name:"古堰画乡",value:1},{name:"百山祖",value:1},{name:"龙泉公园",value:1}],"骑行运动":[{name:"仙都",value:4},{name:"体育公园",value:3},{name:"白云山",value:1},{name:"湖山",value:1},{name:"松阳古村",value:1},{name:"龙泉山",value:1},{name:"青田石雕",value:1},{name:"古堰画乡",value:1},{name:"遂昌金矿",value:1},{name:"云和梯田",value:1}],"露营野餐":[{name:"白云山",value:4},{name:"龙泉山",value:4},{name:"体育公园",value:1},{name:"仙都",value:1},{name:"小赤壁",value:1},{name:"星辰山",value:1},{name:"湖山",value:1},{name:"百山祖",value:1},{name:"龙泉公园",value:1},{name:"陈家铺村",value:1}],"摆摊市集":[{name:"古堰画乡",value:5},{name:"龙泉山",value:3},{name:"体育公园",value:2},{name:"百山祖",value:2}],"文化体验":[{name:"古堰画乡",value:14},{name:"遂昌金矿",value:9},{name:"法治文化公园",value:6},{name:"仙都",value:5},{name:"南明山",value:5},{name:"白云山",value:4},{name:"杨家堂村",value:4},{name:"青田石雕",value:3},{name:"松阳老街",value:3},{name:"云和梯田",value:3}],"夜景夜游":[{name:"南明湖",value:7},{name:"古堰画乡",value:5},{name:"龙泉山",value:2},{name:"遂昌金矿",value:2},{name:"陈家铺村",value:2},{name:"体育公园",value:1},{name:"青田石雕",value:1},{name:"松庄村",value:1},{name:"大漈",value:1},{name:"畲乡之窗",value:1}]}
+        },
+        "舟山": {
+            parks: [
+                {name: "朱家尖", freq: 111, likes: 41554, comments: 3873, heat: 5042397}, {name: "普陀山", freq: 104, likes: 17884, comments: 2094, heat: 2077712}, {name: "嵊泗列岛", freq: 25, likes: 2553, comments: 407, heat: 74000}, {name: "嵊山岛", freq: 5, likes: 7401, comments: 562, heat: 39815}, {name: "枸杞岛", freq: 4, likes: 6958, comments: 422, heat: 29520}, {name: "定海湾公园", freq: 33, likes: 622, comments: 199, heat: 27093}, {name: "武岭湿地公园", freq: 27, likes: 485, comments: 126, heat: 16497}, {name: "桃花岛", freq: 10, likes: 1436, comments: 109, heat: 15450}, {name: "茶人谷", freq: 9, likes: 655, comments: 200, heat: 7695}, {name: "春光公园", freq: 14, likes: 364, comments: 80, heat: 6216},
+                {name: "舟山群岛", freq: 8, likes: 478, comments: 31, heat: 4072}, {name: "岱山蓬莱公园", freq: 14, likes: 135, comments: 60, heat: 2730}, {name: "舟山儿童公园", freq: 7, likes: 193, comments: 131, heat: 2268}, {name: "定海公园", freq: 13, likes: 79, comments: 39, heat: 1534}, {name: "茶山浦公园", freq: 3, likes: 326, comments: 36, heat: 1086}, {name: "启动林公园", freq: 8, likes: 94, comments: 16, heat: 880}, {name: "秀山岛", freq: 4, likes: 162, comments: 40, heat: 808}, {name: "海岛公园", freq: 7, likes: 57, comments: 31, heat: 616}, {name: "花鸟岛", freq: 3, likes: 112, comments: 76, heat: 564}, {name: "马目山", freq: 5, likes: 63, comments: 33, heat: 480},
+                {name: "南洞艺谷", freq: 3, likes: 83, comments: 35, heat: 354}, {name: "青山公园", freq: 4, likes: 50, comments: 24, heat: 296}, {name: "舟山海山公园", freq: 4, likes: 49, comments: 11, heat: 240}, {name: "牛轭山", freq: 4, likes: 32, comments: 16, heat: 192}, {name: "晓辉岭", freq: 2, likes: 72, comments: 24, heat: 192}, {name: "东岠岛", freq: 3, likes: 15, comments: 2, heat: 51}, {name: "高道山", freq: 1, likes: 19, comments: 18, heat: 37}, {name: "衢山岛", freq: 1, likes: 16, comments: 17, heat: 33}, {name: "如心公园", freq: 2, likes: 5, comments: 1, heat: 12}, {name: "沈家门渔港", freq: 1, likes: 2, comments: 2, heat: 4},
+                {name: "万阳公园", freq: 1, likes: 3, comments: 0, heat: 3}, {name: "磨心山", freq: 1, likes: 1, comments: 0, heat: 1}, {name: "岱云栖游园", freq: 1, likes: 0, comments: 0, heat: 0}, {name: "岱山村游园", freq: 1, likes: 0, comments: 0, heat: 0}, {name: "水滴公园", freq: 1, likes: 0, comments: 0, heat: 0}, {name: "舟山湿地公园", freq: 1, likes: 0, comments: 0, heat: 0}, {name: "朱家尖大青山国家公园", freq: 1, likes: 0, comments: 0, heat: 0}
+            ],
+            activities: {"亲子溜娃":[{name:"朱家尖",value:36},{name:"武岭湿地公园",value:13},{name:"普陀山",value:12},{name:"春光公园",value:10},{name:"定海湾公园",value:10},{name:"启动林公园",value:8},{name:"舟山儿童公园",value:7},{name:"茶人谷",value:5},{name:"牛轭山",value:3},{name:"嵊泗列岛",value:3}],"赏花赏景":[{name:"朱家尖",value:52},{name:"普陀山",value:19},{name:"桃花岛",value:10},{name:"武岭湿地公园",value:9},{name:"嵊泗列岛",value:8},{name:"岱山蓬莱公园",value:7},{name:"定海公园",value:5},{name:"定海湾公园",value:5},{name:"舟山海山公园",value:3},{name:"春光公园",value:3}],"拍照打卡":[{name:"朱家尖",value:51},{name:"普陀山",value:33},{name:"定海湾公园",value:24},{name:"武岭湿地公园",value:18},{name:"嵊泗列岛",value:10},{name:"启动林公园",value:4},{name:"定海公园",value:4},{name:"岱山蓬莱公园",value:4},{name:"秀山岛",value:4},{name:"牛轭山",value:3}],"徒步登山":[{name:"朱家尖",value:13},{name:"普陀山",value:10},{name:"茶人谷",value:3},{name:"马目山",value:2},{name:"晓辉岭",value:2},{name:"嵊泗列岛",value:2},{name:"舟山海山公园",value:1},{name:"海岛公园",value:1},{name:"高道山",value:1},{name:"东岠岛",value:1}],"玩水亲水":[{name:"朱家尖",value:30},{name:"普陀山",value:8},{name:"茶人谷",value:2},{name:"桃花岛",value:2},{name:"定海湾公园",value:2},{name:"启动林公园",value:1},{name:"青山公园",value:1},{name:"定海公园",value:1},{name:"舟山儿童公园",value:1},{name:"枸杞岛",value:1}],"骑行运动":[{name:"朱家尖",value:12},{name:"嵊泗列岛",value:8},{name:"桃花岛",value:4},{name:"普陀山",value:3},{name:"启动林公园",value:3},{name:"武岭湿地公园",value:2},{name:"舟山群岛",value:2},{name:"舟山海山公园",value:1},{name:"春光公园",value:1},{name:"晓辉岭",value:1}],"露营野餐":[{name:"朱家尖",value:18},{name:"春光公园",value:10},{name:"启动林公园",value:7},{name:"武岭湿地公园",value:7},{name:"定海湾公园",value:7},{name:"普陀山",value:4},{name:"牛轭山",value:4},{name:"嵊泗列岛",value:4},{name:"秀山岛",value:4},{name:"马目山",value:3}],"摆摊市集":[{name:"嵊泗列岛",value:3},{name:"南洞艺谷",value:2},{name:"定海湾公园",value:2},{name:"启动林公园",value:1},{name:"朱家尖",value:1},{name:"茶山浦公园",value:1},{name:"东岠岛",value:1},{name:"花鸟岛",value:1}],"文化体验":[{name:"朱家尖",value:20},{name:"普陀山",value:9},{name:"嵊泗列岛",value:3},{name:"秀山岛",value:3},{name:"舟山海山公园",value:1},{name:"启动林公园",value:1},{name:"牛轭山",value:1},{name:"定海公园",value:1},{name:"舟山群岛",value:1},{name:"定海湾公园",value:1}],"夜景夜游":[{name:"朱家尖",value:15},{name:"普陀山",value:8},{name:"定海湾公园",value:5},{name:"嵊泗列岛",value:4},{name:"岱山蓬莱公园",value:2},{name:"舟山群岛",value:1},{name:"衢山岛",value:1}]}
+        }
+    };
+
+    // 辅助数据处理：补充 Rank 字段，按热度排序
+    Object.keys(DB).forEach(city => {
+        DB[city].parks.sort((a,b) => b.heat - a.heat);
+        DB[city].parks.forEach((p, i) => p.rank = i + 1);
+    });
+
+    const formatNum = (v) => v ? v.toLocaleString() : '-';
+    const formatHeat = (v) => v >= 10000000 ? (v/10000000).toFixed(1)+'kw' : (v >= 10000 ? (v/10000).toFixed(1)+'w' : v);
+
+    // ==========================================
+    // 2. 逻辑控制
+    // ==========================================
+    const app = {
+        provinceData: { parks: [], totalHeat: 0, activities: {} },
+        charts: {},
+
+        init() {
+            this.prepareProvinceData();
+            this.router('home');
+            this.renderHomeGrid();
+            window.addEventListener('resize', () => Object.values(this.charts).forEach(c => c.resize()));
+        },
+
+        prepareProvinceData() {
+            Object.keys(DB).forEach(city => {
+                const data = DB[city];
+                data.parks.forEach(p => {
+                    this.provinceData.parks.push({...p, city});
+                    this.provinceData.totalHeat += p.heat || 0;
+                });
+                for(let act in data.activities) {
+                    if(!this.provinceData.activities[act]) this.provinceData.activities[act] = [];
+                    data.activities[act].forEach(item => {
+                        this.provinceData.activities[act].push({...item, city});
+                    });
+                }
+            });
+            this.provinceData.parks.sort((a,b) => b.heat - a.heat);
+            for(let act in this.provinceData.activities) {
+                this.provinceData.activities[act].sort((a,b) => b.value - a.value);
+            }
+        },
+
+        router(view, param) {
+            document.querySelectorAll('[id^="view-"]').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`view-${view}`).classList.remove('hidden');
+            window.scrollTo(0, 0);
+
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+            if(document.getElementById(`nav-${view}`)) document.getElementById(`nav-${view}`).classList.add('active');
+
+            if(view === 'province') this.renderProvince();
+            if(view === 'city') this.renderCity(param || '杭州');
+        },
+
+        renderHomeGrid() {
+            const container = document.getElementById('city-grid');
+            Object.keys(DB).forEach(city => {
+                const top1 = DB[city].parks[0];
+                container.innerHTML += `
+                    <div class="city-card card" onclick="app.router('city', '${city}')">
+                        <div class="flex justify-between items-start mb-2">
+                            <h3 class="text-xl font-bold text-gray-800">${city}</h3>
+                            <span class="text-xs bg-gray-100 px-2 py-1 rounded text-gray-500">No.1</span>
+                        </div>
+                        <div class="mb-4">
+                            <div class="text-xs text-gray-400">热度最高公园</div>
+                            <div class="font-bold text-[#ff2442] text-lg truncate">${top1.name}</div>
+                            <div class="text-xs text-gray-400 mt-1">🔥 ${formatHeat(top1.heat)}</div>
+                        </div>
+                        <div class="flex justify-between items-center pt-3 border-t border-gray-50">
+                            <span class="text-xs text-gray-400">共 ${DB[city].parks.length} 个公园</span>
+                            <span class="text-xs text-[#ff2442] font-bold">查看详情 →</span>
+                        </div>
+                    </div>
+                `;
+            });
+        },
+
+        renderProvince() {
+            document.getElementById('prov-count').innerText = this.provinceData.parks.length;
+            const top1 = this.provinceData.parks[0];
+            document.getElementById('prov-top1').innerHTML = `${top1.name}<span class="text-sm text-gray-500 ml-1">(${top1.city})</span>`;
+
+            // Chart 1: Heat
+            this.initChart('chart-prov-heat', {
+                tooltip: { trigger: 'axis', formatter: (p) => `${p[0].name}<br>${p[0].data.city}<br>热度: ${formatNum(p[0].value)}` },
+                grid: { bottom: 30, left: 20, right: 30, containLabel: true },
+                xAxis: { type: 'value', axisLabel: { formatter: formatHeat } },
+                yAxis: { type: 'category', data: this.provinceData.parks.slice(0, 20).reverse().map(p => p.name) },
+                series: [{ 
+                    type: 'bar', 
+                    data: this.provinceData.parks.slice(0, 20).reverse().map(p => ({value: p.heat, city: p.city})),
+                    itemStyle: { color: '#ff2442', borderRadius: [0, 4, 4, 0] },
+                    label: { show: true, position: 'right', formatter: (p) => p.data.city }
+                }]
+            });
+
+            // Chart 2: Pie
+            const pieData = Object.keys(DB).map(c => ({
+                name: c, value: DB[c].parks.reduce((a,b)=>a+(b.heat||0),0)
+            })).sort((a,b)=>b.value-a.value);
+            this.initChart('chart-prov-pie', {
+                tooltip: { trigger: 'item' },
+                legend: { top: 'bottom' },
+                series: [{
+                    type: 'pie', radius: ['40%', '70%'], center: ['50%', '45%'],
+                    data: pieData,
+                    itemStyle: { borderRadius: 5, borderColor: '#fff', borderWidth: 2 }
+                }]
+            });
+
+            // Tabs & Chart 3: Activities
+            const acts = Object.keys(this.provinceData.activities);
+            this.renderTabs('prov-act-tabs', acts, (act) => {
+                const data = this.provinceData.activities[act].slice(0, 15).reverse();
+                this.initChart('chart-prov-act', {
+                    tooltip: { trigger: 'axis' },
+                    grid: { bottom: 20, left: 20, right: 30, containLabel: true },
+                    xAxis: { type: 'value' },
+                    yAxis: { type: 'category', data: data.map(i => i.name) },
+                    series: [{
+                        type: 'bar', data: data.map(i => i.value),
+                        itemStyle: { color: '#ff6b81', borderRadius: [0, 4, 4, 0] },
+                        label: { show: true, position: 'right', formatter: (p) => data[p.dataIndex].city }
+                    }]
+                });
+            });
+        },
+
+        renderCity(city) {
+            const data = DB[city];
+            document.getElementById('city-name').innerText = city;
+            document.getElementById('city-total-num').innerText = data.parks.length;
+            
+            // Fill Select
+            const select = document.getElementById('city-select');
+            select.innerHTML = Object.keys(DB).map(c => `<option value="${c}" ${c===city?'selected':''}>${c}</option>`).join('');
+
+            // Chart 1
+            const top20 = data.parks.slice(0, 20).reverse();
+            this.initChart('chart-city-heat', {
+                tooltip: { trigger: 'axis' },
+                grid: { left: 10, right: 30, bottom: 20, containLabel: true },
+                xAxis: { type: 'value', axisLabel: { formatter: formatHeat } },
+                yAxis: { type: 'category', data: top20.map(p => p.name) },
+                series: [{
+                    type: 'bar', data: top20.map(p => p.heat),
+                    itemStyle: { color: new echarts.graphic.LinearGradient(1, 0, 0, 0, [{offset: 0, color: '#ff2442'}, {offset: 1, color: '#ffcfd3'}]) },
+                    label: { show: true, position: 'right', formatter: (p) => formatHeat(p.value) }
+                }]
+            });
+
+            // Chart 2
+            const acts = Object.keys(data.activities);
+            this.renderTabs('city-act-tabs', acts, (act) => {
+                const actData = data.activities[act].slice().reverse();
+                this.initChart('chart-city-act', {
+                    tooltip: { trigger: 'axis' },
+                    grid: { left: 10, right: 20, bottom: 20, containLabel: true },
+                    xAxis: { type: 'value' },
+                    yAxis: { type: 'category', data: actData.map(p => p.name) },
+                    series: [{
+                        type: 'bar', data: actData.map(p => p.value),
+                        itemStyle: { color: '#ff9ca8', borderRadius: [0, 4, 4, 0] },
+                        label: { show: true, position: 'right' }
+                    }]
+                });
+            });
+
+            // Table (Full Data)
+            const tbody = document.querySelector('#city-table tbody');
+            tbody.innerHTML = data.parks.map(p => `
+                <tr>
+                    <td class="text-center"><span class="rank-badge ${p.rank<=3?'rank-'+p.rank:'rank-other'}">${p.rank}</span></td>
+                    <td class="font-bold text-gray-700">${p.name}</td>
+                    <td class="text-gray-500">${p.freq}</td>
+                    <td class="text-gray-500">${formatNum(p.likes)}</td>
+                    <td class="text-gray-500">${formatNum(p.comments)}</td>
+                    <td class="font-bold text-[#ff2442]">${formatNum(p.heat)}</td>
+                </tr>
+            `).join('');
+        },
+
+        initChart(id, option) {
+            if(this.charts[id]) this.charts[id].dispose();
+            this.charts[id] = echarts.init(document.getElementById(id));
+            this.charts[id].setOption(option);
+        },
+
+        renderTabs(containerId, items, callback) {
+            const container = document.getElementById(containerId);
+            container.innerHTML = items.map((item, i) => 
+                `<button class="tab-btn ${i===0?'active':''}" onclick="app.switchTab(this, '${containerId}')">${item}</button>`
+            ).join('');
+            
+            // Hacky binding for onclick to call internal logic
+            container.querySelectorAll('button').forEach((btn, i) => {
+                btn.onclick = () => {
+                    container.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    callback(items[i]);
+                };
+            });
+            if(items.length > 0) callback(items[0]);
+        }
+    };
+
+    // 启动
+    app.init();
+</script>
+</body>
+</html>
